@@ -13,6 +13,10 @@ from typing import Any
 
 from app.seed import SEED_ROWS
 
+# 同车批量装车的内部运行期集合：不对外作为独立业务模块展示，
+# 由 app.services.loading 统一维护其状态流转。
+RUNTIME_COLLECTIONS = frozenset({"loading_batch", "loading_receipt", "carrier_order"})
+
 # Cross-module reference integrity map: (source_module, ref_field) -> target_module
 _CROSS_REFS: dict[str, dict[str, str]] = {
     "cultivation": {"关联地块": "plot"},
@@ -53,7 +57,53 @@ class Store:
         return sqlite3.connect(self.path, timeout=10)
 
     @contextmanager
+    def transaction(self):
+        """跨模块根事务：一次业务可同时回写多个模块/运行期集合。
+
+        已在事务中时作为嵌套区段直接复用外层快照，不重复加锁，
+        由最外层统一把全部被改动集合写回 modules 表。
+        """
+        existing = self.active.get()
+        if existing is not None:
+            yield
+            return
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            snapshots: dict[str, list] = {}
+
+            def snapshot_for(module):
+                if module not in snapshots:
+                    snapshots[module] = self.read(db, module)
+                return snapshots[module]
+
+            token = self.active.set((db, None, snapshots, snapshot_for))
+            try:
+                yield
+                for module, records in snapshots.items():
+                    encoded = json.dumps(records, ensure_ascii=False)
+                    cursor = db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (encoded, module),
+                    )
+                    if cursor.rowcount == 0:
+                        # 运行期首次出现的集合：modules 表中尚无该行。
+                        db.execute("INSERT INTO modules VALUES (?,?)", (module, encoded))
+            finally:
+                self.active.reset(token)
+
+    @contextmanager
     def edit(self, module):
+        active = self.active.get()
+        if active is not None and len(active) == 4:
+            # 已在跨模块根事务中：复用同一快照，提交由根事务负责。
+            db, _root, snapshots, snapshot_for = active
+            records = snapshot_for(module)
+            token = self.active.set((db, module, records))
+            try:
+                yield
+            finally:
+                self.active.reset(active)
+            return
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             records = self.read(db, module)
@@ -72,14 +122,21 @@ class Store:
         row = db.execute(
             "SELECT records FROM modules WHERE name=?", (module,)
         ).fetchone()
+        # 运行期新增集合（如装车批、回执、承运单）首次访问时按空表处理。
         return json.loads(row[0]) if row else []
 
     def module_names(self):
-        return sorted(SEED_ROWS)
+        # 仅暴露 18 个种子业务模块；运行期集合（装车批/回执/承运单）由专用服务管理。
+        return sorted(name for name in SEED_ROWS if name not in RUNTIME_COLLECTIONS)
 
     def rows(self, module):
         active = self.active.get()
         if active:
+            if len(active) == 4:
+                db, _root, snapshots, snapshot_for = active
+                if module in snapshots:
+                    return snapshots[module]
+                return snapshot_for(module)
             db, current, records = active
             return records if module == current else self.read(db, module)
         with closing(self.connect()) as db:
@@ -145,13 +202,15 @@ class Store:
     def overview(self):
         with closing(self.connect()) as db:
             modules = []
-            for key, encoded in db.execute(
+            for name, encoded in db.execute(
                 "SELECT name, records FROM modules ORDER BY name"
             ):
+                if name in RUNTIME_COLLECTIONS:
+                    continue
                 rows = json.loads(encoded)
                 modules.append(
                     dict(
-                        name=key,
+                        name=name,
                         created=len(rows),
                         pending=sum(bool(r.get("pending")) for r in rows),
                         abnormal=sum(bool(r.get("abnormal")) for r in rows),

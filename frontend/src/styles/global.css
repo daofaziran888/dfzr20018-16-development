@@ -251,3 +251,95 @@ h2 {
     max-height: 90dvh;
   }
 }
+/* 同车批量装车工作台 */
+.panel {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+.panel h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+.panel-actions {
+  margin-top: 12px;
+}
+.info-text {
+  color: #166534;
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.box-input {
+  width: 90px;
+  padding: 6px 8px;
+  border: 1px solid #9eafa4;
+  border-radius: 6px;
+  font: inherit;
+}
+.batch-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+  background: #fbfdfb;
+}
+.batch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.batch-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sub-table {
+  margin-top: 6px;
+}
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.badge-ok {
+  background: #dcfae6;
+  color: #067647;
+}
+.badge-pending {
+  background: #fef0c7;
+  color: #b54708;
+}
+.badge-partial {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.badge-void {
+  background: #fee4e2;
+  color: #b42318;
+}
+.badge-follow {
+  background: #eef2ff;
+  color: #4338ca;
+}
+.warning-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: #b54708;
+  font-size: 12px;
+}
+.warning-list li {
+  margin-bottom: 4px;
+}

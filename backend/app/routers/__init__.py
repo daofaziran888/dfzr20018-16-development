@@ -1,6 +1,6 @@
-"""业务路由汇总：所有模块共用一套资源路由，由领域服务完成分派。"""
+"""业务路由汇总：专用路由优先注册，避免被通用 /api/{module} 动态路径截获。"""
 from __future__ import annotations
 
-from app.routers import resource
+from app.routers import loading, resource
 
-ROUTERS = [resource]
+ROUTERS = [loading, resource]

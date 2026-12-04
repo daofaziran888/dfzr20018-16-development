@@ -1,6 +1,20 @@
 import { fetchJson, postJson } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult, CrossModuleResult } from '@/data/types'
+import type {
+  ActionResult,
+  BatchSubmitResult,
+  CarrierOrder,
+  ChainCheckReport,
+  EntryRow,
+  FollowupLoadResult,
+  LoadingBatch,
+  LoadingLineInput,
+  LoadingPendingOrder,
+  LoadingReceipt,
+  OverviewResult,
+  PageResult,
+  CrossModuleResult,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -95,9 +109,80 @@ export async function traceEntryChain(
 }
 
 /** 全链路完整性校验：检查所有三条业务链路的跨模块引用是否都有效 */
-export async function checkChains(): Promise<{
-  [variety: string]: { entries: number; errors: string[]; status: string }
-  _summary: { total_chains: number; total_errors: number; all_valid: boolean }
-}> {
+export async function checkChains(): Promise<ChainCheckReport> {
   return await fetchJson('/api/chains/check')
+}
+
+// ---- 同车批量装车 ----------------------------------------------------------
+
+/** 按承运单位查询可多选的待装采购订单 */
+export async function loadingPendingOrders(carrier: string): Promise<{
+  承运单位: string
+  items: LoadingPendingOrder[]
+  total: number
+}> {
+  const query = new URLSearchParams({ 承运单位: carrier })
+  return await fetchJson(`/api/loading/pending?${query.toString()}`)
+}
+
+/** 一次提交同车多条订单的现场实交箱数 */
+export async function submitLoadingBatch(
+  carrier: string,
+  vehicleNo: string,
+  lines: LoadingLineInput[],
+): Promise<BatchSubmitResult> {
+  return await postJson('/api/loading/batches', { 承运单位: carrier, 车牌号: vehicleNo, lines })
+}
+
+/** 重提整车：幂等对账，已实交箱不重复记账 */
+export async function resubmitLoadingBatch(
+  batchNo: string,
+  lines: LoadingLineInput[],
+): Promise<BatchSubmitResult> {
+  return await postJson(`/api/loading/batches/${batchNo}/resubmit`, { lines })
+}
+
+/** 列出全部同车批装单 */
+export async function listLoadingBatches(): Promise<{ items: LoadingBatch[]; total: number }> {
+  return await fetchJson('/api/loading/batches')
+}
+
+/** 同车队下一辆空位车承接 */
+export async function createFollowupBatch(
+  sourceBatchNo: string,
+  vehicleNo: string,
+): Promise<{ ok: boolean; message: string; 批装单?: LoadingBatch }> {
+  return await postJson(`/api/loading/batches/${sourceBatchNo}/followup`, { 车牌号: vehicleNo })
+}
+
+/** 库管凭当前有效承运单办理下一次实际装车 */
+export async function followupLoad(
+  batchNo: string,
+  purchaseNo: string,
+  boxes: number,
+): Promise<FollowupLoadResult> {
+  return await postJson(`/api/loading/batches/${batchNo}/followup-load`, {
+    采购订单: purchaseNo,
+    现场实交箱数: boxes,
+  })
+}
+
+/** 核对当前可用哪张承运单 */
+export async function activeCarrierOrder(batchNo: string): Promise<{
+  批装编号: string
+  active: CarrierOrder | null
+  all: CarrierOrder[]
+}> {
+  return await fetchJson(`/api/loading/carrier-orders/${batchNo}`)
+}
+
+/** 采购侧凭同车装车回执查核每笔实际已发 */
+export async function receiptsOfOrder(purchaseNo: string): Promise<{
+  采购订单: string
+  订单: EntryRow | null
+  receipts: LoadingReceipt[]
+  回执合计实交箱数: number
+  total: number
+}> {
+  return await fetchJson(`/api/loading/receipts/${purchaseNo}`)
 }
